@@ -451,6 +451,25 @@ app.get('/admin/clicks', (req, res) => {
   res.json(clickRecent);
 });
 
+// ---------- send + open tracking (nurture emails) ----------
+// /sent?e=&n= : server-to-server ping fired by the workflow after each Gmail send (logs a send).
+// /o?e=&n=    : 1x1 tracking pixel embedded in each email body (logs an open). Open rate is rough
+//              (Apple Mail Privacy + Gmail image proxy pre-fetch the pixel) — treat as directional.
+const _evRow = (kind, et, email, n) => ({ funnel: 'ffc-optin', kind, event_type: et, email, event_name: 'email_' + n, order_id: null, contact_id: null, product: null, value: null, currency: null, attributed: false, dedupe_key: `${et}:${n}:${email}` });
+app.get('/sent', (req, res) => {
+  const email = String(req.query.e || '').trim().toLowerCase();
+  const n = String(req.query.n || '').replace(/[^0-9]/g, '') || '0';
+  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) saveToSupabase([_evRow('email_sent', 'sent', email, n)]);
+  res.json({ ok: true });
+});
+const TRACK_PIXEL = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+app.get('/o', (req, res) => {
+  const email = String(req.query.e || '').trim().toLowerCase();
+  const n = String(req.query.n || '').replace(/[^0-9]/g, '') || '0';
+  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) saveToSupabase([_evRow('email_open', 'open', email, n)]);
+  res.set('Content-Type', 'image/gif').set('Cache-Control', 'no-store, no-cache, must-revalidate, private').send(TRACK_PIXEL);
+});
+
 // ---------- HUB: one board linking every tool/dashboard we build (Michael's "spaces") ----------
 const HUB = [
   { group: '📊 Dashboards & Stats', tiles: [
@@ -520,24 +539,35 @@ const NURTURE_EMAILS = [
 ];
 app.get('/email-stats', async (req, res) => {
   if (!ADMIN_TOKEN || req.query.token !== ADMIN_TOKEN) return res.status(403).send('403');
-  let clicks = [], purchases = [];
+  let clicks = [], purchases = [], sends = [], opens = [];
   try {
+    sends = await sbSelect('kind=eq.email_sent&select=email,event_name&limit=50000');
+    opens = await sbSelect('kind=eq.email_open&select=email,event_name&limit=50000');
     clicks = await sbSelect('kind=eq.email_click&select=email,event_name&limit=50000');
     purchases = await sbSelect('kind=eq.purchase&select=email&limit=50000');
   } catch (e) {}
   const buyers = new Set(purchases.map(p => (p.email || '').toLowerCase()).filter(Boolean));
+  const setFor = (rows, n) => [...new Set(rows.filter(r => r.event_name === 'email_' + n).map(r => (r.email || '').toLowerCase()).filter(Boolean))];
+  const pct = (a, b) => b ? Math.round((a / b) * 100) : 0;
   const perEmail = NURTURE_EMAILS.map(e => {
-    const clickers = [...new Set(clicks.filter(c => c.event_name === 'email_' + e.n).map(c => (c.email || '').toLowerCase()).filter(Boolean))];
+    const sentList = setFor(sends, e.n), openList = setFor(opens, e.n), clickers = setFor(clicks, e.n);
     const boughtList = clickers.filter(em => buyers.has(em));
-    return { ...e, clickers, boughtList, clicks: clickers.length, bought: boughtList.length, conv: clickers.length ? Math.round((boughtList.length / clickers.length) * 100) : 0 };
+    return { ...e, sentList, openList, clickers, boughtList,
+      sent: sentList.length, opened: openList.length, clicks: clickers.length, bought: boughtList.length,
+      openRate: pct(openList.length, sentList.length), ctr: pct(clickers.length, sentList.length) };
   });
-  const totalClickers = new Set(clicks.map(c => (c.email || '').toLowerCase()).filter(Boolean)).size;
+  const totalSent = new Set(sends.map(s => (s.email || '').toLowerCase()).filter(Boolean)).size;
   const DATA = {};
-  perEmail.forEach(e => { DATA[e.n] = { clicked: e.clickers, bought: e.boughtList }; });
+  perEmail.forEach(e => { DATA[e.n] = { sent: e.sentList, opened: e.openList, clicked: e.clickers, bought: e.boughtList }; });
   const row = e => `<div class="em">
     <div class="emh"><span class="num">Email ${e.n}</span><span class="wait">${e.wait}</span></div>
     <div class="subj">${e.subject.replace(/[<>&]/g, '')}</div>
-    <div class="stats"><span class="clk" onclick="show(${e.n},'clicked')">👆 <b>${e.clicks}</b> clicked</span><span class="clk" onclick="show(${e.n},'bought')">💰 <b>${e.bought}</b> bought</span><span>📈 <b>${e.conv}%</b></span></div>
+    <div class="stats">
+      <span class="clk" onclick="show(${e.n},'sent')">📤 <b>${e.sent}</b> sent</span>
+      <span class="clk" onclick="show(${e.n},'opened')">👁️ <b>${e.opened}</b> · ${e.openRate}%</span>
+      <span class="clk" onclick="show(${e.n},'clicked')">👆 <b>${e.clicks}</b> · ${e.ctr}%</span>
+      <span class="clk" onclick="show(${e.n},'bought')">💰 <b>${e.bought}</b></span>
+    </div>
   </div>`;
   res.set('Content-Type', 'text/html').send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FFC Nurture Stats</title>
 <style>body{margin:0;background:#0f1115;color:#e6e8eb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
@@ -547,7 +577,7 @@ app.get('/email-stats', async (req, res) => {
 .emh{display:flex;justify-content:space-between;align-items:center;}.num{font-weight:700;font-size:13px;color:#7aa2ff;letter-spacing:.3px;}
 .wait{font-size:11px;color:#6a7079;background:#0f1115;border:1px solid #242933;padding:2px 8px;border-radius:10px;}
 .subj{font-size:14px;margin:6px 0 10px;color:#cdd2d8;}
-.stats{display:flex;gap:16px;font-size:13px;color:#aab0b8;}.stats b{color:#fff;}
+.stats{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:13px;color:#aab0b8;}.stats b{color:#fff;}
 .clk{cursor:pointer;border-bottom:1px dotted #3a4150;}.clk:hover{color:#fff;}
 .modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9;}
 .sheet{max-width:440px;margin:14vh auto;background:#171a21;border:1px solid #2a303c;border-radius:14px;padding:18px 20px;max-height:62vh;overflow:auto;}
@@ -558,8 +588,8 @@ app.get('/email-stats', async (req, res) => {
 .foot{color:#5a616b;font-size:11px;margin-top:18px;text-align:center;}</style></head>
 <body><div class="wrap">
 <h1>📧 FFC Opt-in Nurture</h1>
-<p class="sub">Live from our own data · clicks → purchases · updates on every click + sale</p>
-<div class="tot"><b>${totalClickers}</b> unique people clicked a nurture email</div>
+<p class="sub">Live · sent → open% → click% → bought · updates on every send/open/click/sale</p>
+<div class="tot"><b>${totalSent}</b> total emails sent across the sequence</div>
 ${perEmail.map((e, i) => (i ? '<div class="arrow">↓ wait</div>' : '') + row(e)).join('')}
 <p class="foot">Tap a number to see who · Click = bridge /c · Purchase = CF/Whop webhook → cf_events · Hyros ad attribution untouched. Refresh to update.</p>
 </div>
@@ -568,7 +598,7 @@ ${perEmail.map((e, i) => (i ? '<div class="arrow">↓ wait</div>' : '') + row(e)
 const DATA = ${JSON.stringify(DATA)};
 function show(n,kind){
   const list = (DATA[n]&&DATA[n][kind])||[];
-  document.getElementById('mtitle').textContent = 'Email '+n+' · '+(kind==='clicked'?'clicked ('+list.length+')':'bought after clicking ('+list.length+')');
+  const L={sent:'sent to',opened:'opened',clicked:'clicked',bought:'bought after clicking'};document.getElementById('mtitle').textContent='Email '+n+' · '+(L[kind]||kind)+' ('+list.length+')';
   document.getElementById('mlist').innerHTML = list.length ? list.map(e=>'<li>'+e.replace(/[<>&]/g,'')+'</li>').join('') : '<li class="empty">nobody yet</li>';
   document.getElementById('modal').style.display='block';
 }
