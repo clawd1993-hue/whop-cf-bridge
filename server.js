@@ -451,6 +451,61 @@ app.get('/admin/clicks', (req, res) => {
   res.json(clickRecent);
 });
 
+// ---------- email nurture stats page (clicks -> purchases, from our own cf_events) ----------
+// Reads cf_events live: email_click rows (from /c) joined to purchase rows by email. No Hyros needed.
+async function sbSelect(qs) {
+  if (!SUPABASE_URL || !SUPABASE_KEY) return [];
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/cf_events?${qs}`, {
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+  });
+  if (!r.ok) return [];
+  return r.json();
+}
+const NURTURE_EMAILS = [
+  { n: 1, subject: 'Here’s your Faceless IG case study', wait: 'on opt-in' },
+  { n: 2, subject: 'Founders Access Closes Soon (72h)', wait: '+30 min' },
+  { n: 3, subject: '3 mistakes that keep beginners at $0', wait: '+24h' },
+  { n: 4, subject: 'Last chance for 1:1 help', wait: '+24h' },
+];
+app.get('/email-stats', async (req, res) => {
+  if (!ADMIN_TOKEN || req.query.token !== ADMIN_TOKEN) return res.status(403).send('403');
+  let clicks = [], purchases = [];
+  try {
+    clicks = await sbSelect('kind=eq.email_click&select=email,event_name&limit=50000');
+    purchases = await sbSelect('kind=eq.purchase&select=email&limit=50000');
+  } catch (e) {}
+  const buyers = new Set(purchases.map(p => (p.email || '').toLowerCase()).filter(Boolean));
+  const perEmail = NURTURE_EMAILS.map(e => {
+    const clickers = new Set(clicks.filter(c => c.event_name === 'email_' + e.n).map(c => (c.email || '').toLowerCase()).filter(Boolean));
+    const bought = [...clickers].filter(em => buyers.has(em)).length;
+    return { ...e, clicks: clickers.size, bought, conv: clickers.size ? Math.round((bought / clickers.size) * 100) : 0 };
+  });
+  const totalClickers = new Set(clicks.map(c => (c.email || '').toLowerCase()).filter(Boolean)).size;
+  const row = e => `<div class="em">
+    <div class="emh"><span class="num">Email ${e.n}</span><span class="wait">${e.wait}</span></div>
+    <div class="subj">${e.subject.replace(/[<>&]/g, '')}</div>
+    <div class="stats"><span>👆 <b>${e.clicks}</b> clicked</span><span>💰 <b>${e.bought}</b> bought</span><span>📈 <b>${e.conv}%</b></span></div>
+  </div>`;
+  res.set('Content-Type', 'text/html').send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FFC Nurture Stats</title>
+<style>body{margin:0;background:#0f1115;color:#e6e8eb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
+.wrap{max-width:560px;margin:28px auto;padding:0 16px;}h1{font-size:19px;margin:0 0 4px;}.sub{color:#8a8f98;font-size:13px;margin:0 0 20px;}
+.em{background:#171a21;border:1px solid #242933;border-radius:12px;padding:14px 16px;margin:0 0 12px;position:relative;}
+.arrow{text-align:center;color:#3a4150;margin:-6px 0 6px;font-size:14px;}
+.emh{display:flex;justify-content:space-between;align-items:center;}.num{font-weight:700;font-size:13px;color:#7aa2ff;letter-spacing:.3px;}
+.wait{font-size:11px;color:#6a7079;background:#0f1115;border:1px solid #242933;padding:2px 8px;border-radius:10px;}
+.subj{font-size:14px;margin:6px 0 10px;color:#cdd2d8;}
+.stats{display:flex;gap:16px;font-size:13px;color:#aab0b8;}.stats b{color:#fff;}
+.tot{background:#10141b;border:1px dashed #2a303c;border-radius:12px;padding:12px 16px;margin:0 0 18px;font-size:13px;color:#aab0b8;}.tot b{color:#fff;font-size:16px;}
+.foot{color:#5a616b;font-size:11px;margin-top:18px;text-align:center;}</style></head>
+<body><div class="wrap">
+<h1>📧 FFC Opt-in Nurture</h1>
+<p class="sub">Live from our own data · clicks → purchases · updates on every click + sale</p>
+<div class="tot"><b>${totalClickers}</b> unique people clicked a nurture email</div>
+${perEmail.map((e, i) => (i ? '<div class="arrow">↓ wait</div>' : '') + row(e)).join('')}
+<p class="foot">Click = tracked via bridge /c · Purchase = CF/Whop webhook → cf_events · Hyros ad attribution untouched (links 302 to plain /join4). Refresh to update.</p>
+</div></body></html>`);
+});
+
 app.get('/admin/raw', (req, res) => {
   if (!ADMIN_TOKEN || req.query.token !== ADMIN_TOKEN) return res.status(403).end();
   res.json(rawRecent);
