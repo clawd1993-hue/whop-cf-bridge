@@ -451,6 +451,55 @@ app.get('/admin/clicks', (req, res) => {
   res.json(clickRecent);
 });
 
+// ---------- HUB: one board linking every tool/dashboard we build (Michael's "spaces") ----------
+const HUB = [
+  { group: '📊 Dashboards & Stats', tiles: [
+    { name: 'Nurture Email Stats', desc: 'Opt-in emails: clicks → purchases, tap for who', url: '/email-stats?token=__TOK__', tag: 'live' },
+    { name: 'FFC Command Center', desc: 'Closer tracking + pipelines (D3.0 at /d3)', url: 'http://localhost:3458', tag: 'mini' },
+    { name: 'Main Dashboard', desc: 'Work tracker, board, activity', url: 'http://localhost:8765', tag: 'mini' },
+  ]},
+  { group: '🤖 AI Setter', tiles: [
+    { name: 'Setter Dashboard', desc: 'Live lead conversations + suggestions', url: 'https://ffc-setter-dashboard.onrender.com', tag: 'pw 353535' },
+    { name: 'Main Script (whiteboard)', desc: 'The setter AI brain / flow tree', url: 'https://ffc-setter-dashboard.onrender.com/flow.html', tag: 'pw 353535' },
+    { name: 'Sim Review', desc: 'Simulated convos + review comments', url: 'https://ffc-setter-dashboard.onrender.com/sim-review.html', tag: 'pw 353535' },
+  ]},
+  { group: '🚀 Funnels & Products', tiles: [
+    { name: 'Jimmy Labs', desc: 'AI copywriter SaaS', url: 'https://copywriter-saas.onrender.com', tag: 'live' },
+    { name: 'FFC Giveaway', desc: 'MacBook giveaway funnel', url: 'https://ffc-giveaway.onrender.com', tag: 'live' },
+  ]},
+  { group: '🔧 Admin / logs', tiles: [
+    { name: 'Unsub log', desc: 'Recent unsubscribes', url: '/admin/unsubs?token=__TOK__', tag: 'live' },
+    { name: 'Click log', desc: 'Recent email clicks', url: '/admin/clicks?token=__TOK__', tag: 'live' },
+  ]},
+];
+app.get('/hub', (req, res) => {
+  if (!ADMIN_TOKEN || req.query.token !== ADMIN_TOKEN) return res.status(403).send('403');
+  const esc = s => String(s).replace(/[<>&]/g, '');
+  const tile = t => `<a class="tile" href="${t.url.replace('__TOK__', ADMIN_TOKEN)}" target="_blank" rel="noopener">
+    <div class="tn">${esc(t.name)} <span class="tg ${t.tag === 'mini' ? 'mini' : ''}">${esc(t.tag)}</span></div>
+    <div class="td">${esc(t.desc)}</div></a>`;
+  const section = g => `<div class="grp"><h2>${g.group}</h2><div class="grid">${g.tiles.map(tile).join('')}</div></div>`;
+  res.set('Content-Type', 'text/html').send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clawd · Spaces</title>
+<style>body{margin:0;background:#0f1115;color:#e6e8eb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
+.wrap{max-width:760px;margin:30px auto;padding:0 16px;}h1{font-size:22px;margin:0 0 2px;}.sub{color:#8a8f98;font-size:13px;margin:0 0 24px;}
+.grp{margin:0 0 26px;}h2{font-size:14px;color:#aab0b8;margin:0 0 10px;font-weight:600;}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+@media(max-width:560px){.grid{grid-template-columns:1fr;}}
+.tile{display:block;background:#171a21;border:1px solid #242933;border-radius:12px;padding:14px 16px;text-decoration:none;color:inherit;transition:border-color .15s,transform .05s;}
+.tile:hover{border-color:#3a4150;transform:translateY(-1px);}
+.tn{font-size:14px;font-weight:600;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:8px;}
+.tg{font-size:10px;font-weight:500;color:#7aa2ff;background:#0f1115;border:1px solid #242933;padding:2px 7px;border-radius:9px;white-space:nowrap;}
+.tg.mini{color:#e0a458;}
+.td{font-size:12px;color:#8a8f98;margin-top:5px;}
+.foot{color:#5a616b;font-size:11px;margin-top:10px;}</style></head>
+<body><div class="wrap">
+<h1>🗂️ Clawd · Spaces</h1>
+<p class="sub">Every tool & dashboard, one place. I add a tile each time we build something.</p>
+${HUB.map(section).join('')}
+<p class="foot">🟦 live = works anywhere · 🟧 mini = open on the Mac mini (or Tailscale). Tell Clawd to add/fix a tile anytime.</p>
+</div></body></html>`);
+});
+
 // ---------- email nurture stats page (clicks -> purchases, from our own cf_events) ----------
 // Reads cf_events live: email_click rows (from /c) joined to purchase rows by email. No Hyros needed.
 async function sbSelect(qs) {
