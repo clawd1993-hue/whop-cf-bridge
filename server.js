@@ -476,15 +476,17 @@ app.get('/email-stats', async (req, res) => {
   } catch (e) {}
   const buyers = new Set(purchases.map(p => (p.email || '').toLowerCase()).filter(Boolean));
   const perEmail = NURTURE_EMAILS.map(e => {
-    const clickers = new Set(clicks.filter(c => c.event_name === 'email_' + e.n).map(c => (c.email || '').toLowerCase()).filter(Boolean));
-    const bought = [...clickers].filter(em => buyers.has(em)).length;
-    return { ...e, clicks: clickers.size, bought, conv: clickers.size ? Math.round((bought / clickers.size) * 100) : 0 };
+    const clickers = [...new Set(clicks.filter(c => c.event_name === 'email_' + e.n).map(c => (c.email || '').toLowerCase()).filter(Boolean))];
+    const boughtList = clickers.filter(em => buyers.has(em));
+    return { ...e, clickers, boughtList, clicks: clickers.length, bought: boughtList.length, conv: clickers.length ? Math.round((boughtList.length / clickers.length) * 100) : 0 };
   });
   const totalClickers = new Set(clicks.map(c => (c.email || '').toLowerCase()).filter(Boolean)).size;
+  const DATA = {};
+  perEmail.forEach(e => { DATA[e.n] = { clicked: e.clickers, bought: e.boughtList }; });
   const row = e => `<div class="em">
     <div class="emh"><span class="num">Email ${e.n}</span><span class="wait">${e.wait}</span></div>
     <div class="subj">${e.subject.replace(/[<>&]/g, '')}</div>
-    <div class="stats"><span>👆 <b>${e.clicks}</b> clicked</span><span>💰 <b>${e.bought}</b> bought</span><span>📈 <b>${e.conv}%</b></span></div>
+    <div class="stats"><span class="clk" onclick="show(${e.n},'clicked')">👆 <b>${e.clicks}</b> clicked</span><span class="clk" onclick="show(${e.n},'bought')">💰 <b>${e.bought}</b> bought</span><span>📈 <b>${e.conv}%</b></span></div>
   </div>`;
   res.set('Content-Type', 'text/html').send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FFC Nurture Stats</title>
 <style>body{margin:0;background:#0f1115;color:#e6e8eb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;}
@@ -495,6 +497,12 @@ app.get('/email-stats', async (req, res) => {
 .wait{font-size:11px;color:#6a7079;background:#0f1115;border:1px solid #242933;padding:2px 8px;border-radius:10px;}
 .subj{font-size:14px;margin:6px 0 10px;color:#cdd2d8;}
 .stats{display:flex;gap:16px;font-size:13px;color:#aab0b8;}.stats b{color:#fff;}
+.clk{cursor:pointer;border-bottom:1px dotted #3a4150;}.clk:hover{color:#fff;}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9;}
+.sheet{max-width:440px;margin:14vh auto;background:#171a21;border:1px solid #2a303c;border-radius:14px;padding:18px 20px;max-height:62vh;overflow:auto;}
+.sheet h3{margin:0 0 12px;font-size:15px;}.sheet .x{float:right;cursor:pointer;color:#8a8f98;}
+.sheet ul{margin:0;padding:0;list-style:none;}.sheet li{padding:7px 0;border-bottom:1px solid #222832;font-size:13px;color:#cdd2d8;word-break:break-all;}
+.sheet .empty{color:#6a7079;font-size:13px;}
 .tot{background:#10141b;border:1px dashed #2a303c;border-radius:12px;padding:12px 16px;margin:0 0 18px;font-size:13px;color:#aab0b8;}.tot b{color:#fff;font-size:16px;}
 .foot{color:#5a616b;font-size:11px;margin-top:18px;text-align:center;}</style></head>
 <body><div class="wrap">
@@ -502,8 +510,20 @@ app.get('/email-stats', async (req, res) => {
 <p class="sub">Live from our own data · clicks → purchases · updates on every click + sale</p>
 <div class="tot"><b>${totalClickers}</b> unique people clicked a nurture email</div>
 ${perEmail.map((e, i) => (i ? '<div class="arrow">↓ wait</div>' : '') + row(e)).join('')}
-<p class="foot">Click = tracked via bridge /c · Purchase = CF/Whop webhook → cf_events · Hyros ad attribution untouched (links 302 to plain /join4). Refresh to update.</p>
-</div></body></html>`);
+<p class="foot">Tap a number to see who · Click = bridge /c · Purchase = CF/Whop webhook → cf_events · Hyros ad attribution untouched. Refresh to update.</p>
+</div>
+<div class="modal" id="modal" onclick="if(event.target.id==='modal')close_()"><div class="sheet"><span class="x" onclick="close_()">✕ close</span><h3 id="mtitle"></h3><ul id="mlist"></ul></div></div>
+<script>
+const DATA = ${JSON.stringify(DATA)};
+function show(n,kind){
+  const list = (DATA[n]&&DATA[n][kind])||[];
+  document.getElementById('mtitle').textContent = 'Email '+n+' · '+(kind==='clicked'?'clicked ('+list.length+')':'bought after clicking ('+list.length+')');
+  document.getElementById('mlist').innerHTML = list.length ? list.map(e=>'<li>'+e.replace(/[<>&]/g,'')+'</li>').join('') : '<li class="empty">nobody yet</li>';
+  document.getElementById('modal').style.display='block';
+}
+function close_(){document.getElementById('modal').style.display='none';}
+</script>
+</body></html>`);
 });
 
 app.get('/admin/raw', (req, res) => {
