@@ -425,6 +425,32 @@ app.get('/admin/unsubs', (req, res) => {
   res.json(unsubRecent);
 });
 
+// ---------- email click tracker (nurture emails) ----------
+// GET /c?e=<email>&n=<emailNumber> -> logs the click to Supabase (cf_events, kind=email_click) then 302s to
+// the PLAIN landing page. Deliberately redirects to a param-free /join4 so Hyros' last-click attribution
+// stays on the AD, never the email. This is our OWN insight layer (which emails drive sales), separate from Hyros.
+const clickRecent = [];
+app.get('/c', (req, res) => {
+  const email = String(req.query.e || '').trim().toLowerCase();
+  const n = String(req.query.n || '').replace(/[^0-9]/g, '') || '0';
+  const ok = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
+  if (ok) {
+    saveToSupabase([{
+      funnel: 'ffc-optin', kind: 'email_click', event_type: 'click',
+      email, event_name: 'email_' + n, order_id: null, contact_id: null,
+      product: null, value: null, currency: null, attributed: false,
+      dedupe_key: `click:${n}:${email}`,
+    }]);
+  }
+  clickRecent.unshift({ ts: new Date().toISOString(), email: ok ? email : null, n }); if (clickRecent.length > 300) clickRecent.pop();
+  console.log(JSON.stringify({ email_click: email, n }));
+  res.redirect(302, 'https://go.facelessreelslab.com/join4');
+});
+app.get('/admin/clicks', (req, res) => {
+  if (!ADMIN_TOKEN || req.query.token !== ADMIN_TOKEN) return res.status(403).end();
+  res.json(clickRecent);
+});
+
 app.get('/admin/raw', (req, res) => {
   if (!ADMIN_TOKEN || req.query.token !== ADMIN_TOKEN) return res.status(403).end();
   res.json(rawRecent);
