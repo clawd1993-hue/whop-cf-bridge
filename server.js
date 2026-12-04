@@ -454,6 +454,7 @@ app.get('/admin/clicks', (req, res) => {
 // ---------- HUB: one board linking every tool/dashboard we build (Michael's "spaces") ----------
 const HUB = [
   { group: '📊 Dashboards & Stats', tiles: [
+    { name: 'Billy · FFC Sales Funnel', desc: 'Sales funnel overview (public, works anywhere)', url: 'https://facelessreelslab-assets.onrender.com/ffc-sales-funnel.html', tag: 'live' },
     { name: 'Nurture Email Stats', desc: 'Opt-in emails: clicks → purchases, tap for who', url: '/email-stats?token=__TOK__', tag: 'live' },
     { name: "Billy · FFC Data Dashboard", desc: 'Command Center: closer tracking, pipelines, cohorts', url: 'http://localhost:3458', tag: 'mini' },
     { name: "Billy · Dashboard 3.0", desc: 'Latest data view', url: 'http://localhost:3458/d3', tag: 'mini' },
