@@ -455,7 +455,8 @@ app.get('/admin/clicks', (req, res) => {
 const HUB = [
   { group: '📊 Dashboards & Stats', tiles: [
     { name: 'Nurture Email Stats', desc: 'Opt-in emails: clicks → purchases, tap for who', url: '/email-stats?token=__TOK__', tag: 'live' },
-    { name: 'FFC Command Center', desc: 'Closer tracking + pipelines (D3.0 at /d3)', url: 'http://localhost:3458', tag: 'mini' },
+    { name: "Billy · FFC Data Dashboard", desc: 'Command Center: closer tracking, pipelines, cohorts', url: 'http://localhost:3458', tag: 'mini' },
+    { name: "Billy · Dashboard 3.0", desc: 'Latest data view', url: 'http://localhost:3458/d3', tag: 'mini' },
     { name: 'Main Dashboard', desc: 'Work tracker, board, activity', url: 'http://localhost:8765', tag: 'mini' },
   ]},
   { group: '🤖 AI Setter', tiles: [
