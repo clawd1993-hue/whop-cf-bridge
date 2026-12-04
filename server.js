@@ -483,6 +483,7 @@ const HUB = [
     { name: 'Setter Dashboard', desc: 'Live lead conversations + suggestions', url: 'https://ffc-setter-dashboard.onrender.com', tag: 'pw 353535' },
     { name: 'Main Script (whiteboard)', desc: 'The setter AI brain / flow tree', url: 'https://ffc-setter-dashboard.onrender.com/flow.html', tag: 'pw 353535' },
     { name: 'Sim Review', desc: 'Simulated convos + review comments', url: 'https://ffc-setter-dashboard.onrender.com/sim-review.html', tag: 'pw 353535' },
+    { name: 'Calendly Bookings', desc: 'Upcoming booked calls — view & confirm', url: 'https://calendly.com/app/calendar/user_group/372008?period=upcoming&upcoming_preset=0', tag: 'live' },
   ]},
   { group: '🚀 Funnels & Products', tiles: [
     { name: 'Jimmy Labs', desc: 'AI copywriter SaaS', url: 'https://copywriter-saas.onrender.com', tag: 'live' },
