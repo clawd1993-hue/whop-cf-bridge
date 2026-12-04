@@ -477,6 +477,7 @@ const HUB = [
     { name: 'Nurture Email Stats', desc: 'Opt-in emails: clicks → purchases, tap for who', url: '/email-stats?token=__TOK__', tag: 'live' },
     { name: "Billy · FFC Data Dashboard", desc: 'Command Center: closer tracking, pipelines, cohorts', url: 'http://localhost:3458', tag: 'mini' },
     { name: "Billy · Dashboard 3.0", desc: 'Latest data view', url: 'http://localhost:3458/d3', tag: 'mini' },
+    { name: "FFC Command Center · Leads", desc: 'All GHL contacts/leads, live (search + filter)', url: 'http://localhost:3458/contacts.html', tag: 'mini' },
     { name: 'Main Dashboard', desc: 'Work tracker, board, activity', url: 'http://localhost:8765', tag: 'mini' },
   ]},
   { group: '🤖 AI Setter', tiles: [
