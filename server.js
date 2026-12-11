@@ -334,6 +334,20 @@ app.use(express.json({ limit: '2mb' }));
 
 app.get('/health', (req, res) => res.json({ ok: true, licensees: Object.keys(LICENSEES).length, dry_run: DRY_RUN }));
 
+// FCC Done-For-You Product Pack (public permalink)
+const PACK_PDF = __dirname + '/public/fcc-product-pack.pdf';
+function servePack(disposition) {
+  return (req, res) => {
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `${disposition}; filename="FCC-Product-Pack.pdf"`);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.sendFile(PACK_PDF, (err) => { if (err) res.status(404).send('pack not found'); });
+  };
+}
+app.get('/pack', servePack('inline'));
+app.get('/pack.pdf', servePack('inline'));
+app.get('/pack/download', servePack('attachment'));
+
 const rawRecent = [];
 app.post('/cf/:slug', async (req, res) => {
   const licensee = LICENSEES[req.params.slug];
